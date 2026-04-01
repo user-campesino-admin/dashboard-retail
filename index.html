@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>RETAIL DASHBOARD PRO</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/mountable@0.63.1/build/stlite.css" />
+    <style>
+      body { background-color: #0e1117; color: white; margin: 0; display: flex; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; }
+      #loading-status { text-align: center; }
+      .spinner { border: 4px solid rgba(255,255,255,0.1); border-top: 4px solid #ff4b4b; border-radius: 50%; width: 45px; height: 45px; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+      @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <div id="loading-status">
+      <div class="spinner"></div>
+      <p id="status-text">Iniciando motor de Python...</p>
+      <p style="font-size: 11px; color: #666;">Esto descarga unos 40MB la primera vez. Por favor, no cierres.</p>
+    </div>
+
+    <div id="root"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@stlite/mountable@0.63.1/build/stlite.js"></script>
+    <script>
+      stlite.mount({
+        // ESTA ES LA CLAVE PARA EL ERROR QUE VISTE EN CONSOLE
+        entrypoint: "app.py",
+        files: {
+          "app.py": {
+            content: `
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+
+# URLS PUBLICADAS COMO CSV
+URL_VENTAS = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSPNP6DjZfhQgOKi04Q7uO1fpsd6syRkm7DAQrUHaS_FLJkNTdwVb12GZxzvPAOpurQd65BbZduUNFO/pub?gid=767470047&output=csv"
+URL_RENTA = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS2pWuqvdbAIe7Ly-jKaDj0u9YCJTLJOoLXyHVOjnVo42H_uVuhqqH2zLeSA7tGegi_eqa63RbCUZff/pub?gid=1105331974&output=csv"
+
+st.set_page_config(page_title="Retail App", layout="wide")
+
+@st.cache_data(ttl=600)
+def load_data(url):
+    #nrows=30000 para evitar que el navegador se bloquee por memoria
+    return pd.read_csv(url, nrows=30000)
+
+def clean_money(df, col):
+    if col in df.columns:
+        s = df[col].astype(str).str.replace('$', '', regex=False).str.replace(',', '', regex=False).str.strip()
+        return pd.to_numeric(s, errors='coerce').fillna(0)
+    return pd.Series([0.0]*len(df))
+
+st.title("📊 Retail Dashboard")
+
+# Filtro simple en el sidebar
+mod = st.sidebar.radio("Módulo:", ["Ventas", "Rentabilidad"])
+
+try:
+    if mod == "Ventas":
+        df = load_data(URL_VENTAS)
+        df['Venta'] = clean_money(df, 'Venta')
+        st.metric("Total Ventas (Muestra)", f"$\${df['Venta'].sum():,.0f}")
+        st.bar_chart(df.groupby('MEGA')['Venta'].sum())
+    else:
+        df_r = load_data(URL_RENTA)
+        df_r['Utilidad'] = clean_money(df_r, 'Utilidad')
+        st.metric("Utilidad Total (Muestra)", f"$\${df_r['Utilidad'].sum():,.0f}")
+        st.line_chart(df_r.groupby('MES')['Utilidad'].sum())
+except Exception as e:
+    st.error(f"Error cargando datos: {e}")
+`
+          }
+        }
+      }, document.getElementById("root"));
+
+      // Lógica para ocultar el cargador cuando el App esté listo
+      const checker = setInterval(() => {
+        if (document.querySelector('.stApp')) {
+          document.getElementById('loading-status').style.display = 'none';
+          clearInterval(checker);
+        }
+      }, 1000);
+    </script>
+  </body>
+</html>
